@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Client Report</title>
+<script src="./js/monitoring.js" data-app="Client Reporting"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Lato:wght@400;700;900&display=swap" rel="stylesheet">
 <!-- Same monday-sdk-js version as the leadership report -->
@@ -305,6 +306,10 @@ const STATUS_STYLE = { 'Draft': ['#FBEBD5', '#7A3405'], 'In Review': ['#E1ECF7',
 const T_CODE = Math.round(performance.now());   // when the app's own code started (after the page and the monday SDK arrived)
 let T_LISTS = null;                               // when the lists of projects and reports had arrived
 const monday = window.mondaySdk();
+// Error monitoring lives in js/monitoring.js (loaded first in the page head).
+// If that file ever fails to load, these do-nothing stand-ins keep the app working.
+const AM = window.AppMonitoring || { attach() {}, reportApiFailure(e) { return e; }, reportLoadFailure() {}, report() {} };
+AM.attach(monday);
 const cache = new Map();
 const LOG = '[Client report]';
 
@@ -322,9 +327,9 @@ async function gql(query, variables, apiVersion) {
     const detail = res.errors.map(e => [e.message, e.extensions && JSON.stringify(e.extensions).slice(0, 400),
       e.locations ? 'at ' + JSON.stringify(e.locations) : ''].filter(Boolean).join(' | ')).join('; ');
     console.error(LOG, 'monday error', { errors: res.errors, query, variables });
-    throw new Error('monday API error: ' + detail);
+    throw AM.reportApiFailure(new Error('monday API error: ' + detail));
   }
-  if (res.error_message) throw new Error('monday API error: ' + res.error_message);
+  if (res.error_message) throw AM.reportApiFailure(new Error('monday API error: ' + res.error_message));
   return res.data;
 }
 
@@ -1767,7 +1772,7 @@ async function openReport(id) {
   let c = null;
   const contentP = warm && warm.id === token ? warm.p : loadContent(token); warm = null;
   try { c = await contentP; if (state.report === token) { state.content = c; state.edits = editsFrom(c); state.savedText = snapshotOf(state.edits); } }
-  catch (e) { if (state.report === token) state.contentError = e.message || String(e); }
+  catch (e) { AM.reportLoadFailure(e, "Couldn't open the report"); if (state.report === token) state.contentError = e.message || String(e); }
   if (state.report !== token) return;
   T.content = Math.round(performance.now() - t0);
   state.contentLoading = false; render();
@@ -1778,12 +1783,12 @@ async function openReport(id) {
     if (figs) { state.figs = Object.assign({}, figs, { frozen: true, issuedAt: meta && meta.issuedAt }); T.figures = 0; done(); render(); return; }
     // issued before freezing existed: show the figures as they are now
     try { const f = await loadFigures(p, r); if (state.report === token) state.figs = f; }
-    catch (e) { if (state.report === token) state.figsError = e.message || String(e); }
+    catch (e) { AM.reportLoadFailure(e, "Couldn't load the report figures"); if (state.report === token) state.figsError = e.message || String(e); }
     if (state.report === token) render();
     return;
   }
   try { const f = await figsP; if (state.report === token) state.figs = f; }
-  catch (e) { if (state.report === token) state.figsError = e.message || String(e); }
+  catch (e) { AM.reportLoadFailure(e, "Couldn't load the report figures"); if (state.report === token) state.figsError = e.message || String(e); }
   T.figures = Math.round(performance.now() - t0); done();
   if (state.report === token) render();
 }
@@ -2822,7 +2827,7 @@ async function liveLists(opening) {
     await loadAll();
     T_LISTS = Math.round(performance.now());
     pickDefaults();
-  } catch (e) { state.error = e.message || String(e); }
+  } catch (e) { AM.reportLoadFailure(e, "Couldn't load the report lists"); state.error = e.message || String(e); }
   state.loading = false;
   await openReport(state.report);
 })();

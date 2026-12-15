@@ -20,6 +20,7 @@ const blobToDataURL = b => new Promise((ok, no) => { const r = new FileReader();
 // Copies bypass the browser cache (a cached copy of an image shown on screen can't be reused for the PDF);
 // if that fails, monday is asked for a fresh link. Returns the names of images that still couldn't be added.
 async function copyImage(img) {   // img: an <img>, or { src, dataset: { asset } }
+  if (/^data:/.test(img.src || '')) return img.src;   // already in the page (demo pictures, embedded images)
   const tryFetch = async url => { const r = await fetch(url, { mode: 'cors', cache: 'no-store' }); if (!r.ok) throw new Error('HTTP ' + r.status); return blobToDataURL(await r.blob()); };
   try { return await tryFetch(img.src); }
   catch (e) {
@@ -77,7 +78,7 @@ async function exportPdf() {
       pdf.addImage(canvas.toDataURL('image/jpeg', CONFIG.pdf.quality), 'JPEG', 0, 0, 960, 540);
     }
     const n = ctx.per ? ctx.per.weeks : CONFIG.period.defaultWeeks;
-    pdf.save(`${p.code} ${cadenceName(n)} Progress Report - Report ${r.no}${r.revision ? ' rev ' + r.revision : ''}.pdf`);
+    pdf.save(`${p.code} ${cadenceName(n)} Progress Report - Report ${r.no}${r.revision ? ' rev ' + r.revision : ''}${demoOn() ? ' - DEMO DATA' : ''}.pdf`);
     msg(`PDF downloaded (${pages.length} pages).` + (failedImages.length ? ` These images could not be added: ${failedImages.join(', ')}. Try again, or use Refresh first.` : ''));
   } catch (e) { msg('PDF export failed: ' + (e.message || e)); console.error(LOG, e); }
   finally { if (area) area.remove(); btn.disabled = false; }
@@ -134,7 +135,7 @@ function pHeader(sl, s, ctx) {
 function pFooter(sl, ctx) {
   pRect(sl, 48, 680, 1184, 1, '#E6E9ED');
   const n = ctx.per ? ctx.per.weeks : CONFIG.period.defaultWeeks;
-  pText(sl, `${ctx.code} ${cadenceName(n)} Progress Report | Report ${ctx.no} | ${ctx.per ? fDMY(ctx.per.end) : ''}`, 48, 688, 800, 18, { size: 11.5, color: '#5B6472', valign: 'middle' });
+  pText(sl, `${ctx.code} ${cadenceName(n)} Progress Report | Report ${ctx.no} | ${ctx.per ? fDMY(ctx.per.end) : ''}${demoOn() ? ' | DEMO DATA' : ''}`, 48, 688, 800, 18, { size: 11.5, color: '#5B6472', valign: 'middle' });
   if (WORDMARK) sl.addImage({ data: WORDMARK, x: IN(1232 - 17 * 199 / 46), y: IN(689), w: IN(17 * 199 / 46), h: IN(17) });
 }
 // Table in the slides' style: white header row in grey text, light borders, a coloured bar down the left.
@@ -481,12 +482,14 @@ async function exportPptx() {
       msg(`Preparing PowerPoint… slide ${i + 1} of ${ctx.slides.length}`);
       const sl = pres.addSlide();
       sl.background = { color: 'FFFFFF' };
+      if (demoOn()) sl.addText('DEMO DATA', { x: IN(1092), y: IN(14), w: IN(140), h: IN(24), fontFace: CONFIG.pptx.font, fontSize: 10, bold: true,
+        color: 'FFFFFF', fill: { color: 'D98A1C' }, align: 'center', valign: 'middle', charSpacing: 1 });
       const build = PPT[s.type];
       if (s.type !== 'cover') pHeader(sl, s, ctx);
       if (build) build(sl, s, ctx, X, f);
       if (s.type !== 'cover') pFooter(sl, ctx);
     });
-    await pres.writeFile({ fileName: pres.title + (r.revision ? ' rev ' + r.revision : '') + '.pptx' });
+    await pres.writeFile({ fileName: pres.title + (r.revision ? ' rev ' + r.revision : '') + (demoOn() ? ' - DEMO DATA' : '') + '.pptx' });
     msg(`PowerPoint downloaded (${ctx.slides.length} slides).` + (X.failed.length ? ` These images could not be added: ${X.failed.join(', ')}.` : ''));
   } catch (e) { msg('PowerPoint export failed: ' + (e.message || e)); console.error(LOG, e); }
   btn.disabled = false;

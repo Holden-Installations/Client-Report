@@ -34,8 +34,10 @@ function hdr(s, ctx) {
   const sub = k ? ' | ' + k : '';
   return `<div class="hdr"><img class="mono" src="${LOGO}" alt=""><div><div class="kick">${esc(ctx.code)} | Report ${ctx.no}${esc(sub)}</div><h2 class="ttl">${esc(s.title)}</h2></div></div>`;
 }
-const ftr = ctx => `<div class="ftr"><span>${esc(ctx.code)} ${cadenceName(ctx.per ? ctx.per.weeks : CONFIG.period.defaultWeeks)} Progress Report | Report ${ctx.no} | ${ctx.per ? fDMY(ctx.per.end) : ''}</span>${wordmark(17)}</div>`;
-const frame = (s, ctx, body, bodyStyle, bodyClass) => `<section class="slide">${hdr(s, ctx)}<div class="body${bodyClass ? ' ' + bodyClass : ''}" style="${bodyStyle || ''}">${body}</div>${ftr(ctx)}</section>`;
+const ftr = ctx => `<div class="ftr"><span>${esc(ctx.code)} ${cadenceName(ctx.per ? ctx.per.weeks : CONFIG.period.defaultWeeks)} Progress Report | Report ${ctx.no} | ${ctx.per ? fDMY(ctx.per.end) : ''}${demoOn() ? ' | DEMO DATA' : ''}</span>${wordmark(17)}</div>`;
+// Demo data: a badge on every slide (also in the PDF), so a demo report can't be mistaken for a real one
+const demoBadge = () => demoOn() ? '<div class="demoBadge">Demo data</div>' : '';
+const frame = (s, ctx, body, bodyStyle, bodyClass) => `<section class="slide">${demoBadge()}${hdr(s, ctx)}<div class="body${bodyClass ? ' ' + bodyClass : ''}" style="${bodyStyle || ''}">${body}</div>${ftr(ctx)}</section>`;
 
 // An image slot: the picture, or a placeholder; in edit mode an Upload / Replace button for its File column.
 function uploadBtn(ctx, key, has, label, small) {
@@ -53,7 +55,7 @@ function filesNote(ctx, key) {
 function coverHTML(ctx, s) {
   const sid = s.id, cover = ctx.files ? ctx.files.cover : null, coverFrom = ctx.files ? ctx.files.coverFrom : null;
   const row = (k, key, def) => `<span class="kick">${k}</span><span style="font-size: 17px; font-weight: 700">${field(ctx, sid, [key], def, { cls: 'cv', label: k, empty: '<span style="color: #8A97A4">–</span>' })}</span>`;
-  return `<section class="slide">
+  return `<section class="slide">${demoBadge()}
   <div style="position: absolute; left: 0; top: 0; right: 0; height: 6px; background: #44C8E8"></div>
   <div style="position: absolute; left: 64px; top: 58px; bottom: 50px; width: 470px; display: flex; flex-direction: column">
     <div style="align-self: flex-start">${wordmark(34)}</div>

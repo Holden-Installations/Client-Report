@@ -88,6 +88,9 @@ const CONFIG = {
   pdf: { libs: {
     html2canvas: 'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js',
     jspdf: 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js' }, scale: 2, quality: 0.92 },
+  // Demo data: the "Demo data" switch in the top bar runs the whole app on invented projects, reports and figures
+  // (js/demo.js). Nothing is read from or written to monday while it is on, and demo changes are not kept.
+  demo: { allowToggle: true },   // set to false to remove the switch
   // PowerPoint export: PptxGenJS (includes JSZip), from jsDelivr like the monday SDK
   pptx: { lib: 'https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js', font: 'Lato' }
 };

@@ -50,7 +50,10 @@ const LOG = '[Client report]';
 
 // Same monday API version as the leadership report and the n8n workflows.
 const API_VERSION = '2026-07';
+// Demo data (js/demo.js): while it is on, nothing is read from or written to monday.
+const demoOn = () => typeof DEMO !== 'undefined' && DEMO.on;
 async function gql(query, variables, apiVersion) {
+  if (demoOn()) throw new Error('Demo data is switched on, so monday is not read or changed.');
   let res;
   try { res = await monday.api(query, { variables, apiVersion: apiVersion || API_VERSION }); }
   catch (e) {
@@ -175,10 +178,12 @@ const periodShort = per => 'w/c ' + joinAnd(per.starts.map(fDM));
 // while the live lists are read in the background (see init).
 const LISTS_KEY = 'holden-client-report-lists';
 function rememberList(part, list) {
+  if (demoOn()) return;   // the saved lists are monday's, never the demo's
   try { const j = JSON.parse(localStorage.getItem(LISTS_KEY) || '{}'); j[part] = list; j.at = Date.now(); localStorage.setItem(LISTS_KEY, JSON.stringify(j)); }
   catch (e) { try { localStorage.removeItem(LISTS_KEY); } catch (e2) {} }
 }
 function savedLists() {
+  if (demoOn()) return null;
   try {
     const j = JSON.parse(localStorage.getItem(LISTS_KEY) || 'null');
     if (!j || !Array.isArray(j.projects) || !Array.isArray(j.reports)) return null;
@@ -193,6 +198,7 @@ async function loadProjects() {
   return list;
 }
 async function readProjects() {
+  if (demoOn()) return DEMO.projects();
   const PC = CONFIG.portfolio;
   const ex = CONFIG.excludeNameContains.map(w => w.toLowerCase());
   const T = PC.hsTargets;
@@ -228,6 +234,7 @@ function pickWeeksCol(columns) {
   return c ? c.id : null;
 }
 function weeksCol() {
+  if (demoOn()) return Promise.resolve(DEMO_WEEKS_COL);
   if (weeksColPromise) return weeksColPromise;
   const p = gql('query ($b: [ID!]) { boards(ids: $b) { columns { id title type } } }', { b: [String(CONFIG.boards.reports)] }).then(d => {
     const id = pickWeeksCol(((d.boards || [])[0] || {}).columns);
@@ -243,6 +250,7 @@ async function loadReports() {
   return list;
 }
 async function readReports() {
+  if (demoOn()) { weeksColPromise = Promise.resolve(DEMO_WEEKS_COL); return DEMO.reports(); }
   const R = CONFIG.report;
   // one call: the reports with all their columns, and the column list the Period (weeks) column is picked from
   const b = await fetchBoard(CONFIG.boards.reports, null);
@@ -263,6 +271,7 @@ async function createReport(project, no, week1, weeks, revision) {
   const R = CONFIG.report, wc = await weeksCol();
   revision = revision || 0;
   if (reportsFor(project.id).some(r => r.no === no && r.revision === revision)) throw new Error(`Report ${no}${revision ? ' rev ' + revision : ''} already exists for ${project.code}.`);
+  if (demoOn()) return DEMO.createReport(project, no, week1, weeks, revision);
   const vals = {
     [R.project]: { item_ids: [Number(project.id)] }, [R.projectId]: project.id,
     [R.no]: String(no), [R.revision]: String(revision),
@@ -322,6 +331,7 @@ function knownPoapGroups(key) { try { const j = JSON.parse(localStorage.getItem(
 function rememberPoapGroups(key, ids) { try { const j = JSON.parse(localStorage.getItem(POAP_GROUPS_KEY) || '{}'); if (ids && ids.length) j[key] = ids; else delete j[key]; localStorage.setItem(POAP_GROUPS_KEY, JSON.stringify(j)); } catch (e) {} }
 function forgetPoapGroups() { try { localStorage.removeItem(POAP_GROUPS_KEY); } catch (e) {} }
 function loadPOAP(boardId) {
+  if (demoOn()) return Promise.resolve(DEMO.poap(boardId));
   const key = String(boardId);
   if (poapCache.has(key)) return poapCache.get(key);
   const PB = CONFIG.poap, cols = [PB.total, PB.planned, PB.actual], want = poapTitles();
@@ -383,6 +393,7 @@ function loadSnapshots(projectId) {
   return p;
 }
 async function readSnapshots(projectId) {
+  if (demoOn()) return DEMO.snapshots(projectId);
   const C = CONFIG.snapshot, cols = [C.weekEnding, C.metric, C.total, C.planned, C.toDate];
   const F = `cursor items { id column_values(ids: $c) { id text } }`;
   let d = await gql(`query ($b: [ID!], $c: [String!]) { boards(ids: $b) { items_page(limit: 500, query_params: { rules: [{ column_id: "${C.projectId}", compare_value: [${JSON.stringify(String(projectId))}], operator: any_of }] }) { ${F} } } }`,
@@ -401,6 +412,7 @@ async function readSnapshots(projectId) {
 
 const HS_KEYS = ['hours', 'gcc', 'tbt', 'aud', 'inc', 'lti', 'nm', 'nc'];
 async function loadSitePerformance() {
+  if (demoOn()) return DEMO.sitePerformance();
   const C = CONFIG.sitePerformance;
   const b = await fetchBoard(CONFIG.boards.sitePerformance, Object.values(C));
   return b.items.map(it => {
@@ -410,6 +422,7 @@ async function loadSitePerformance() {
   });
 }
 async function loadProgressHistory() {
+  if (demoOn()) return DEMO.progressHistory();
   const H = CONFIG.progressHistory;
   // one call: the history rows with all their columns, and the column list the optional "Planned ahead" column
   // (planned % at the next Fridays, written by the programme snapshot) is found in by its title
@@ -429,6 +442,7 @@ async function loadProgressHistory() {
 }
 const QUALITY_KINDS = ['benchmark', 'checksheet', 'handover'];
 async function loadQuality() {
+  if (demoOn()) return DEMO.quality();
   const Q = CONFIG.quality;
   const boards = await Promise.all(QUALITY_KINDS.map(k => fetchBoard(Q[k].board, [Q[k].project, Q[k].due, Q[k].status])));
   const out = {};
@@ -563,6 +577,7 @@ const FILES_QUERY = `query ($i: [ID!], $c: [String!]) { items(ids: $i) { id
   column_values(ids: $c) { id value
     ... on FileValue { files { ... on FileAssetValue { asset_id name asset { id name public_url file_extension created_at } } } } } } }`;
 async function loadFiles(ids) {
+  if (demoOn()) return DEMO.files(ids);
   const R = CONFIG.report.files, cols = FILE_KEYS.map(k => R[k]);
   const d = await gql(FILES_QUERY, { i: ids.map(String), c: cols });
   const out = {};
@@ -649,6 +664,7 @@ async function imageTest() {
    Each section is saved as JSON, split into parts that fit a long text cell, and joined back in Part order.
    Section keys are slide ids ("ehs", "photos_2", ...) plus "layout" (slide order, hidden and duplicated slides). */
 async function loadContent(reportId) {
+  if (demoOn()) return DEMO.content(reportId);
   const P = CONFIG.parts;
   const d = await gql(`query ($i: [ID!], $c: [String!]) { items(ids: $i) { id subitems { id column_values(ids: $c) { id text value } } } }`,
     { i: [String(reportId)], c: [P.section, P.kind, P.part, P.content] });
@@ -688,6 +704,7 @@ function splitChunks(str, size) {
 async function saveSection(store, section, kind, data, opts) {
   const P = CONFIG.parts, key = section + '|' + kind;
   if (/\|/.test(section)) throw new Error('Section keys cannot contain "|".');
+  if (demoOn()) return DEMO.saveSection(store, section, kind, data, opts);
   const existing = store.parts[key] || [];
   const raw = data == null ? '' : toAsciiJSON(data);
   if (existing.map(x => x.text).join('') === raw) return false;

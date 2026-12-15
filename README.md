@@ -21,6 +21,7 @@ PowerPoint.
 | `js/config.js` | Board IDs, column IDs and settings: the only place they live |
 | `js/brand-images.js` | Holden monogram and wordmark, embedded as images |
 | `js/data.js` | Slide definitions, monday data layer and API version, dates, projects and reports, report figures, images, saved content |
+| `js/demo.js` | Demo data: invented projects, reports, figures and pictures, held in the page; switched on from the top bar |
 | `js/slides.js` | Slide rendering: cover, contents, data slides and typed-in slides |
 | `js/app.js` | State and page rendering, opening reports, edit mode, Save draft, look-ahead fill, image uploads |
 | `js/export.js` | Download PDF and Download PowerPoint |
@@ -31,6 +32,22 @@ The load order in `index.html` matters. All files share one scope, so a new top-
 from another file.
 
 PDF and PowerPoint export use html2canvas and jsPDF (cdnjs) and PptxGenJS (jsDelivr).
+
+## Demo data
+
+The **Demo data** switch in the top bar runs the whole app on invented projects (the same ones as the leadership
+report's demo), with issued, superseded and draft reports, figures for every slide, and placeholder pictures.
+It is for trying the app out and showing it to people without touching real data.
+
+- Nothing is read from or written to monday while it is on. The data lives in a small database held in the page
+  (`js/demo.js`). Save draft, Issue report, Create revision, New report, changing the period, Fill from programme and
+  uploading or removing pictures all work, against that database. As a safety net, `gql()` refuses to run in demo mode.
+- Upload opens the computer's file picker; the chosen picture is shown in the page and in exports, never uploaded.
+- Demo changes are not kept: the demo starts again from the same data whenever the page reloads. Switching demo on or
+  off reloads the page.
+- Slides carry a "Demo data" badge and footer note; PDF and PowerPoint file names end in "- DEMO DATA".
+- The choice is remembered in the user's browser, and demo mode remembers its own project, report and page.
+- To remove the switch, set `CONFIG.demo.allowToggle = false` in `js/config.js`.
 
 ## monday.com API version
 

@@ -98,3 +98,17 @@ nav { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; background
 .dlg-box { background: #fff; border-radius: 8px; padding: 20px 22px; max-width: 460px; width: 100%; box-shadow: 0 8px 30px rgba(0, 0, 0, .25); }
 .ta, .ce, .cv { font-family: inherit; }
 #saveState.dirty { color: #7A3405; font-weight: 700; }
+
+/* ---- Demo data: switch in the top bar, badge on each slide ---- */
+.demoSwitch { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px; border: 1px solid #B8C2CC; border-radius: 20px; background: #fff; font-size: 14px; font-weight: 700; color: var(--ink); cursor: pointer; user-select: none; position: relative; }
+.demoSwitch[hidden] { display: none; }
+.demoSwitch input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.demoSwitch .track { position: relative; width: 38px; height: 22px; border-radius: 11px; background: #B8C2CC; transition: background .15s; flex: none; }
+.demoSwitch .thumb { position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.25); transition: left .15s; }
+.demoSwitch input:checked + .track { background: #D98A1C; }
+.demoSwitch input:checked + .track .thumb { left: 19px; }
+.demoSwitch input:focus-visible + .track { outline: 2px solid var(--cyan); outline-offset: 2px; }
+body.demo .demoSwitch { border-color: #D98A1C; background: #FBEBD5; color: #7A3405; }
+body.demo .app > .bar { border-top: 4px solid #D98A1C; padding-top: 10px; }
+.demoBadge { position: absolute; top: 14px; right: 48px; z-index: 4; background: #D98A1C; color: #fff; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; padding: 3px 10px; border-radius: 3px; }
+@media (prefers-reduced-motion: reduce) { .demoSwitch .track, .demoSwitch .thumb { transition: none; } }

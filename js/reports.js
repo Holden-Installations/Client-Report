@@ -17,6 +17,7 @@ function slidesWithProblems() {
   return out;
 }
 async function setReportColumns(itemId, vals) {
+  if (demoOn()) return DEMO.setColumns(itemId, vals);
   await gql('mutation ($b: ID!, $i: ID!, $v: JSON!) { change_multiple_column_values(board_id: $b, item_id: $i, column_values: $v) { id } }',
     { b: String(CONFIG.boards.reports), i: String(itemId), v: JSON.stringify(vals) });
 }
@@ -36,7 +37,7 @@ async function issueReport() {
   if (!await ask(text, 'Issue report', 'Cancel')) return;
   state.busy = true; msg('Issuing…'); render();
   try {
-    const me = ((await gql('query { me { id name } }')) || {}).me || {};
+    const me = demoOn() ? DEMO.me() : ((await gql('query { me { id name } }')) || {}).me || {};
     const F = state.files || { cur: {} }, removed = E('photoMeta').removed || [];
     const one = k => { const a = newest(F.cur[k]); return a ? [a.id] : []; };
     const meta = {
@@ -102,8 +103,7 @@ async function changePeriod(n) {
     const clash = state.reports.find(x => x.id !== r.id && x.projectId === r.projectId && parseISO(x.week1) && parseISO(x.week1) > per.w1 && parseISO(x.week1) <= end);
     if (clash) throw new Error(`A ${n}-week period would overlap Report ${clash.no}, which starts ${fDMY(parseISO(clash.week1))}.`);
     state.busy = true; msg('Changing the period…'); render();
-    await gql('mutation ($b: ID!, $i: ID!, $v: JSON!) { change_multiple_column_values(board_id: $b, item_id: $i, column_values: $v) { id } }',
-      { b: String(CONFIG.boards.reports), i: r.id, v: JSON.stringify({ [wc]: String(n), [CONFIG.report.statusDate]: { date: iso(addDays(per.w1, 7 * n - 3)) } }) });
+    await setReportColumns(r.id, { [wc]: String(n), [CONFIG.report.statusDate]: { date: iso(addDays(per.w1, 7 * n - 3)) } });
     cache.clear();
     state.reports = await loadReports();
     state.busy = false;
@@ -158,12 +158,13 @@ async function createFromPanel() {
 
 /* ================= Remembered choices (this browser only) ================= */
 const PREFS_KEY = 'holden-client-report';
+const prefsKey = () => PREFS_KEY + (demoOn() ? '-demo' : '');   // demo data remembers its own project, report and page
 function savePrefs() {
   if (state.loading) return;   // nothing chosen yet: keep what was remembered
   try {
     const p = curProject(), r = curReport(), src = state.figs && state.figs.source;
     // boardId, locked and live let the next start-up begin reading the report straight away (see earlyStart)
-    localStorage.setItem(PREFS_KEY, JSON.stringify({ project: state.project, report: state.report, page: state.page, mode: state.mode,
+    localStorage.setItem(prefsKey(), JSON.stringify({ project: state.project, report: state.report, page: state.page, mode: state.mode,
       boardId: p ? p.boardId : '', locked: isLocked(r), live: src ? src.mode === 'live' : null }));
   } catch (e) {}
 }
@@ -172,7 +173,7 @@ function savePrefs() {
 // ends up open, these results are simply not used.
 function earlyStart() {
   try {
-    const p = JSON.parse(localStorage.getItem(PREFS_KEY) || 'null');
+    const p = JSON.parse(localStorage.getItem(prefsKey()) || 'null');
     if (!p || !p.report) return;
     warm = { id: String(p.report), p: loadContent(p.report) }; warm.p.catch(() => {});
     if (p.locked) return;                       // issued: figures come from the frozen copy
@@ -185,7 +186,7 @@ function earlyStart() {
 }
 function loadPrefs() {
   try {
-    const p = JSON.parse(localStorage.getItem(PREFS_KEY) || 'null');
+    const p = JSON.parse(localStorage.getItem(prefsKey()) || 'null');
     if (!p) return;
     if (state.projects.some(x => x.id === p.project)) state.project = p.project;
     if (state.reports.some(x => x.id === p.report && x.projectId === state.project)) state.report = p.report;

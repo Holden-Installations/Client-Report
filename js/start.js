@@ -67,7 +67,23 @@ document.addEventListener('keydown', e => {
 window.addEventListener('resize', fitSlides);
 
 // For checks in the browser console
-window.ClientReport = { selfTest, imageTest, filesCheck, loadContent, saveSection, loadFigures, state, timings };
+window.ClientReport = { selfTest, imageTest, filesCheck, loadContent, saveSection, loadFigures, state, timings, demo: DEMO };
+
+/* ================= Demo data switch ================= */
+function showDemoSwitch() {
+  $('demoSwitch').hidden = !DEMO.allowed();
+  $('demoToggle').checked = demoOn();
+  document.body.classList.toggle('demo', demoOn());
+}
+// Switching reloads the page, so nothing from one source is left over in the other. Demo changes are not kept.
+$('demoToggle').addEventListener('change', async e => {
+  const on = e.target.checked;
+  if (!await okToLeave()) { e.target.checked = !on; return; }
+  if (state.edits) state.savedText = snapshotOf(state.edits);   // already agreed to leave: no second warning on reload
+  DEMO.set(on);
+  $('demoToggle').disabled = true; msg(on ? 'Switching to demo data…' : 'Switching back to monday data…');
+  location.reload();
+});
 
 /* ================= Start ================= */
 function pickDefaults() {
@@ -95,6 +111,8 @@ async function liveLists(opening) {
 }
 
 (async function init() {
+  showDemoSwitch();
+  if (demoOn()) console.info(LOG, 'Demo data is on: nothing is read from or written to monday.');
   // start the remembered report and the boards every report needs, so they load while the projects and reports are read
   earlyStart();
   render();

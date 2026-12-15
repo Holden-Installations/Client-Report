@@ -35,6 +35,8 @@ function renderBar() {
   fw.disabled = !weeksEditable || state.loading || state.busy || state.saving;
   fw.title = !cr ? '' : weeksEditable ? 'Length of this report' : 'Issued reports keep their period';
   $('newBtn').disabled = state.loading || state.busy || !state.project;
+  $('refresh').disabled = demoOn() || state.loading || state.busy;
+  $('refresh').title = demoOn() ? 'Demo data does not need refreshing' : 'Reload the latest data from monday';
   const r = curReport(), tag = $('statusTag');
   if (r) {
     const st = STATUS_STYLE[r.status] || STATUS_STYLE.Draft;
@@ -182,7 +184,8 @@ async function loadFrozenFiles(token, F) {
   try {
     F = F || {};
     const ids = [F.cover && F.cover.id].concat(F.markup || [], F.keyPlan || [], F.lookahead || [], F.photos || []).filter(Boolean);
-    const d = ids.length ? await gql('query ($i: [ID!]!) { assets(ids: $i) { id name public_url file_extension created_at } }', { i: ids }) : { assets: [] };
+    const d = !ids.length ? { assets: [] } : demoOn() ? { assets: DEMO.assets(ids) }
+      : await gql('query ($i: [ID!]!) { assets(ids: $i) { id name public_url file_extension created_at } }', { i: ids });
     const by = {}; (d.assets || []).forEach(a => { by[String(a.id)] = { id: String(a.id), name: a.name, url: a.public_url, created: a.created_at }; });
     const list = k => (F[k] || []).map(id => by[String(id)]).filter(Boolean);
     keepUrls(Object.values(by));
@@ -280,6 +283,7 @@ function slideAction(act, id, i) {
 // Dates: Latest Baseline, else Original Baseline, else Timeline. Complete tasks (Actual 100%) are left out.
 const LA_MAX = 8;   // tasks listed per week; the rest are counted in a last line
 async function loadProgrammeTasks(boardId) {
+  if (demoOn()) { await DEMO.pause(300); return DEMO.programmeTasks(boardId); }
   const meta = await gql('query ($b: [ID!]) { boards(ids: $b, hierarchy_types: [classic, multi_level]) { id columns { id title type } } }', { b: [String(boardId)] });
   const b = (meta.boards || [])[0];
   if (!b) throw new Error('The project board could not be read.');
@@ -372,6 +376,7 @@ function watchFor(key) {
 }
 async function openUpload(key) {
   const r = curReport(); if (!r) return;
+  if (demoOn()) { demoUpload(r, key); return; }
   const columnId = CONFIG.report.files[key];
   try {
     await monday.execute('triggerFilesUpload', { boardId: Number(CONFIG.boards.reports), itemId: Number(r.id), columnId });
@@ -393,6 +398,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && st
 async function removeFile(key) {
   const r = curReport(); if (!r) return;
   if (!await ask(`Remove the ${IMAGE_NAMES[key]} from this report?`, 'Remove', 'Cancel')) return;
+  if (demoOn()) { DEMO.clearFiles(r.id, key); msg('Image removed (demo data).'); reloadFiles(); return; }
   try {
     await gql('mutation ($b: ID!, $i: ID!, $c: String!, $v: JSON!) { change_column_value(board_id: $b, item_id: $i, column_id: $c, value: $v) { id } }',
       { b: String(CONFIG.boards.reports), i: r.id, c: CONFIG.report.files[key], v: JSON.stringify({ clear_all: true }) });
@@ -400,3 +406,22 @@ async function removeFile(key) {
   } catch (e) { msg('Could not remove the image: ' + (e.message || e)); }
   reloadFiles();
 }
+
+// Demo data: Upload opens this computer's file picker; the pictures are shown in this page only and never uploaded.
+function demoUpload(r, key) {
+  const input = document.createElement('input');
+  input.type = 'file'; input.accept = 'image/*'; input.multiple = key === 'photos';
+  input.addEventListener('change', async () => {
+    const chosen = [...(input.files || [])].filter(f => /^image\//.test(f.type));
+    if (!chosen.length) return;
+    try {
+      const list = await Promise.all(chosen.map(f => blobAsDataURL(f).then(url => ({ name: f.name, url }))));
+      if (state.report !== r.id) return;
+      DEMO.addFiles(r.id, key, list);
+      msg(`Added ${list.length === 1 ? 'the picture' : list.length + ' pictures'} (demo data: shown here only, not uploaded to monday).`);
+      reloadFiles(r);
+    } catch (e) { msg('Could not read the picture: ' + (e.message || e)); }
+  });
+  input.click();
+}
+const blobAsDataURL = b => new Promise((ok, no) => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = () => no(fr.error); fr.readAsDataURL(b); });
